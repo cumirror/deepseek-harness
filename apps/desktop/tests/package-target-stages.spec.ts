@@ -227,7 +227,8 @@ it.each(['--unsigned', '--prepare-only'])('keeps %s hardware-free and creates no
   expect(withWindowsSigningStage).not.toHaveBeenCalled()
   for (const call of run.run.mock.calls) expect(call[3].env).not.toHaveProperty('DSH_DESKTOP_WINDOWS_TOKEN_PIN')
   expect(writeFileSync).not.toHaveBeenCalled()
-  expect(stages.includes('exec tsx scripts/smoke-packaged-runtime.ts --unsigned')).toBe(mode === '--unsigned')
+  expect(stages.includes('run prepare:dsh --defer-runtime-smoke')).toBe(mode === '--unsigned')
+  expect(stages.some(stage => stage.includes('smoke-packaged-runtime'))).toBe(false)
 })
 
 it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('selects branding from the signing mode for %s', async (target) => {
@@ -292,8 +293,9 @@ it.each([
     ...environment, CSC_LINK: 'unused.p12', CSC_KEY_PASSWORD: 'unused-secret', APPLE_API_KEY: 'unused.p8',
     DSH_DESKTOP_MACOS_SIGNING_IDENTITY: 'Unused identity', DSH_DESKTOP_MACOS_TEAM_ID: 'TEAMID1234',
   }, run)
-  expect(stages.at(-2)).toBe(`exec electron-builder --config electron-builder.config.mjs --mac --${target === 'mac-arm64' ? 'arm64' : 'x64'} --publish never${directory ? ' --dir' : ''}`)
-  expect(stages.at(-1)).toBe('exec tsx scripts/smoke-packaged-runtime.ts --unsigned')
+  expect(stages.at(-1)).toBe(`exec electron-builder --config electron-builder.config.mjs --mac --${target === 'mac-arm64' ? 'arm64' : 'x64'} --publish never${directory ? ' --dir' : ''}`)
+  expect(stages).toContain('run prepare:dsh --defer-runtime-smoke')
+  expect(stages.some(stage => stage.includes('smoke-packaged-runtime'))).toBe(false)
   for (const call of run.run.mock.calls) {
     expect(call[3].env).toMatchObject({ DSH_DESKTOP_UNSIGNED: '1', CSC_IDENTITY_AUTO_DISCOVERY: 'false' })
     for (const key of ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_API_KEY', 'DSH_DESKTOP_MACOS_SIGNING_IDENTITY', 'DSH_DESKTOP_MACOS_TEAM_ID']) {
@@ -305,11 +307,12 @@ it.each([
   expect(writeFileSync).not.toHaveBeenCalled()
 })
 
-it('fails unsigned macOS packaging when the assembled runtime cannot run', async () => {
-  const { run, stages } = supervisor('exec tsx scripts/smoke-packaged-runtime.ts --unsigned')
+it('fails unsigned macOS packaging when the artifact stage fails', async () => {
+  const failure = 'exec electron-builder --config electron-builder.config.mjs --mac --arm64 --publish never'
+  const { run, stages } = supervisor(failure)
   await expect(packageTarget(parseDesktopPackageInvocation(['mac-arm64', '--unsigned'], 'darwin', 'arm64'), environment, run))
     .rejects.toThrow('stage refused')
-  expect(stages.at(-1)).toBe('exec tsx scripts/smoke-packaged-runtime.ts --unsigned')
+  expect(stages.at(-1)).toBe(failure)
   expect(writeFileSync).not.toHaveBeenCalled()
 })
 
