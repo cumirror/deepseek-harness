@@ -1,9 +1,11 @@
 name: Build macOS x64 DMG (unsigned)
 
-# Unsigned / unnotarized x64 DMG built on a free arm64 runner with Rosetta 2.
+# Unsigned / unnotarized x64 DMG built on a free native Intel runner.
 # Deliberately bypasses the machine-preset flow (DSH_PACKAGING_PRESET) that the
 # upstream macOS workflow needs, because that flow reads dotenv presets and a
 # p12 signing key that live only on the self-hosted packaging machine.
+# macos-26-intel keeps the build native: the arm64 images need Rosetta for a
+# thin x64 payload and queue behind the arm64 capacity backlog.
 
 on:
   workflow_dispatch:
@@ -31,7 +33,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 240
     env:
       DSH_TELEMETRY_DISABLED: '1'
@@ -57,9 +59,6 @@ jobs:
             /Library/Developer/CoreSimulator/Caches \
             /Applications/Xcode_16*.app 2>/dev/null || true
           df -h /
-
-      - name: Install Rosetta 2
-        run: sudo softwareupdate --install-rosetta --agree-to-license || true
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v5.0.0
@@ -136,7 +135,7 @@ jobs:
           release setting, so this build will not track the `latest` or `nightly`
           channel and cannot self-update.
 
-          Built on a free `macos-26` arm64 runner with Rosetta 2 via
+          Built on a free `macos-26-intel` x64 runner via
           `pnpm --dir apps/desktop run package:mac:x64:unsigned`.
           NOTES
           printf '\nSource: `%s`\n' "$SOURCE_SHA" >> notes.md
